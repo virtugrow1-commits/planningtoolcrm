@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createStableContext } from '@/lib/stableContext';
+import { useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { Inquiry } from '@/types/crm';
@@ -18,7 +19,7 @@ interface InquiriesContextType {
   refetch: () => Promise<void>;
 }
 
-const InquiriesContext = createContext<InquiriesContextType | null>(null);
+const InquiriesContext = createStableContext<InquiriesContextType | null>('InquiriesContext', null);
 
 /**
  * Keep the {{contact.offerte_*}} custom fields on the GHL contact in sync so a

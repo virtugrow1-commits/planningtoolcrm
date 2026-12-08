@@ -1,5 +1,6 @@
 // BookingsContext - centralized booking management with conflict detection + combined room logic
-import { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
+import { createStableContext } from '@/lib/stableContext';
+import { useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import { Booking, RoomName } from '@/types/crm';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,7 +25,7 @@ interface BookingsContextType {
   checkConflicts: (date: string, room: RoomName, startMin: number, endMin: number, excludeId?: string, newStatus?: string) => Booking[];
 }
 
-const BookingsContext = createContext<BookingsContextType | null>(null);
+const BookingsContext = createStableContext<BookingsContextType | null>('BookingsContext', null);
 
 export function BookingsProvider({ children }: { children: ReactNode }) {
   const [bookings, setBookings] = useState<Booking[]>([]);

@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import { createStableContext } from '@/lib/stableContext';
+import { useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { pushToGHL } from '@/lib/ghlSync';
@@ -22,7 +23,7 @@ interface TasksContextType {
   refetch: () => Promise<void>;
 }
 
-const TasksContext = createContext<TasksContextType | null>(null);
+const TasksContext = createStableContext<TasksContextType | null>('TasksContext', null);
 
 export function TasksProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);

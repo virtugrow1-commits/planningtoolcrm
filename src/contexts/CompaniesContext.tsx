@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createStableContext } from '@/lib/stableContext';
+import { useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { pushToGHL } from '@/lib/ghlSync';
 import { useAuth } from '@/contexts/AuthContext';
@@ -51,7 +52,7 @@ interface CompaniesContextType {
   refetch: () => Promise<void>;
 }
 
-const CompaniesContext = createContext<CompaniesContextType | null>(null);
+const CompaniesContext = createStableContext<CompaniesContextType | null>('CompaniesContext', null);
 
 export function CompaniesProvider({ children }: { children: ReactNode }) {
   const [companies, setCompanies] = useState<Company[]>([]);
