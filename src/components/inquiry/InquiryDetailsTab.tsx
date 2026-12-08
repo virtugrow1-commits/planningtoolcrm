@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CalendarIcon, Users, Euro, User, Building2, FileText, MapPin, Trash2, RefreshCw, ArrowRight, UserCheck, Clock, MessageCircle, CalendarPlus, BadgeCheck, Receipt } from 'lucide-react';
+import { CalendarIcon, Users, Euro, User, Building2, FileText, MapPin, Trash2, RefreshCw, ArrowRight, UserCheck, Clock, MessageCircle, CalendarPlus, BadgeCheck, Receipt, Link2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -36,6 +36,8 @@ import CrmCombobox from '@/components/CrmCombobox';
 import { useCompaniesContext } from '@/contexts/CompaniesContext';
 import { parseInquiryMessage } from '@/lib/inquiryMessage';
 import OfferteOntvangerPicker from '@/components/inquiry/OfferteOntvangerPicker';
+import LinkBookingsDialog from '@/components/inquiry/LinkBookingsDialog';
+import { describeInvokeError } from '@/lib/ghlSync';
 import AanvangTijden, { saveAanvangTijden, type Tijden } from '@/components/inquiry/AanvangTijden';
 
 /** Adres van de offertetool (eigen app); te overschrijven met VITE_OFFERTETOOL_URL. */
@@ -179,7 +181,7 @@ export default function InquiryDetailsTab({ inquiry, editing, form, setForm, con
       await refetch();
     } catch (e: any) {
       tab?.close();
-      toast({ title: 'Offerte klaarzetten mislukt', description: e?.message, variant: 'destructive' });
+      toast({ title: 'Offerte klaarzetten mislukt', description: await describeInvokeError(e), variant: 'destructive' });
     } finally {
       setStaging(false);
       setStageDialogOpen(false);
@@ -203,6 +205,7 @@ export default function InquiryDetailsTab({ inquiry, editing, form, setForm, con
   const [resInfo, setResInfo] = useState<{ nummer: string | null; op: string | null }>({ nummer: null, op: null });
   const [stagingRes, setStagingRes] = useState(false);
   const [resDialogOpen, setResDialogOpen] = useState(false);
+  const [linkBookingsOpen, setLinkBookingsOpen] = useState(false);
 
   // Los opgehaald: werkt ook als de nieuwe kolommen nog niet bestaan (dan blijft het leeg)
   const loadResInfo = useCallback(async () => {
@@ -238,7 +241,15 @@ export default function InquiryDetailsTab({ inquiry, editing, form, setForm, con
       await loadResInfo();
       await refetch();
     } catch (e: any) {
-      toast({ title: 'Reserveringsbevestiging klaarzetten mislukt', description: e?.message, variant: 'destructive' });
+      const melding = await describeInvokeError(e);
+      toast({
+        title: 'Reserveringsbevestiging klaarzetten mislukt',
+        description: melding,
+        variant: 'destructive',
+        action: /geen datum/i.test(melding)
+          ? <ToastAction altText="Bestaande reserveringen koppelen" onClick={() => setLinkBookingsOpen(true)}>Reserveringen koppelen</ToastAction>
+          : undefined,
+      });
     } finally {
       setStagingRes(false);
       setResDialogOpen(false);
@@ -375,6 +386,17 @@ export default function InquiryDetailsTab({ inquiry, editing, form, setForm, con
                   <CalendarPlus size={14} className="mr-1" /> Maak optie
                 </Button>
               )}
+              <Button variant="ghost" size="sm" className="w-full text-muted-foreground hover:text-foreground" onClick={() => setLinkBookingsOpen(true)}>
+                <Link2 size={14} className="mr-1" /> Bestaande reserveringen koppelen
+              </Button>
+              <LinkBookingsDialog
+                open={linkBookingsOpen}
+                onOpenChange={setLinkBookingsOpen}
+                inquiryId={inquiry.id}
+                contactId={inquiry.contactId}
+                companyId={inquiry.companyId}
+                onSaved={() => { refetch(); }}
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 mt-1 border-t border-border/60">
               <div className="space-y-2 pt-2">

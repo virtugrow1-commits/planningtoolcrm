@@ -93,7 +93,7 @@ export async function pushToGHL(
  * HTTP errors; the real reason is in the response body. Read it so the sync
  * queue, the toast and the inactive-calendar check see the actual message.
  */
-async function describeInvokeError(error: any): Promise<string> {
+export async function describeInvokeError(error: any): Promise<string> {
   if (error instanceof FunctionsHttpError && error.context && typeof error.context.clone === 'function') {
     try {
       const body = await error.context.clone().json();
