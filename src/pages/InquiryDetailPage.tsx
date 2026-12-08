@@ -1,3 +1,5 @@
+import { formatDate } from '@/lib/formatters';
+import { expandReservationDates } from '@/lib/reservationDates';
 import { formatContactName } from '@/lib/names';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useState, useMemo, useEffect } from 'react';
@@ -440,26 +442,39 @@ export default function InquiryDetailPage() {
         onOpenChange={setShowReservationDialog}
         companies={companies}
         onSubmit={async (resForm) => {
-          // addBooking has built-in conflict checking
-          const result = await addBooking({
-            roomName: resForm.room,
-            date: resForm.date,
-            startHour: resForm.startHour,
-            startMinute: resForm.startMinute,
-            endHour: resForm.endHour,
-            endMinute: resForm.endMinute,
-            title: resForm.title,
-            contactName: resForm.contactName,
-            contactId: resForm.contactId || undefined,
-            companyId: resForm.companyId || inquiry.companyId || undefined,
-            inquiryId: inquiry.id,
-            status: resForm.status,
-            notes: resForm.notes || undefined,
-            guestCount: resForm.guestCount,
-            roomSetup: resForm.roomSetup || undefined,
-          });
-          if (!result.success) {
-            if (result.conflicts) setConflictPopup({ conflicts: result.conflicts });
+          // Alle gekozen datums (herhaling of losse datums) horen bij deze ene aanvraag.
+          // addBooking controleert per datum op dubbele boekingen; bezette datums worden overgeslagen.
+          const dates = expandReservationDates(resForm);
+          if (dates.length === 0) {
+            toast({ title: 'Geen datum gekozen', description: 'Kies minstens één datum.', variant: 'destructive' });
+            return;
+          }
+          const created: string[] = [];
+          const skipped: string[] = [];
+          let firstConflicts: Booking[] | undefined;
+          for (const date of dates) {
+            const result = await addBooking({
+              roomName: resForm.room,
+              date,
+              startHour: resForm.startHour,
+              startMinute: resForm.startMinute,
+              endHour: resForm.endHour,
+              endMinute: resForm.endMinute,
+              title: resForm.title,
+              contactName: resForm.contactName,
+              contactId: resForm.contactId || undefined,
+              companyId: resForm.companyId || inquiry.companyId || undefined,
+              inquiryId: inquiry.id,
+              status: resForm.status,
+              notes: resForm.notes || undefined,
+              guestCount: resForm.guestCount,
+              roomSetup: resForm.roomSetup || undefined,
+            });
+            if (result.success) created.push(date);
+            else { skipped.push(date); firstConflicts = firstConflicts ?? result.conflicts; }
+          }
+          if (created.length === 0) {
+            if (firstConflicts) setConflictPopup({ conflicts: firstConflicts });
             return;
           }
           // Update inquiry status based on booking type
@@ -471,7 +486,15 @@ export default function InquiryDetailPage() {
             companyId: inquiry.companyId || resForm.companyId || inquiry.companyId,
           });
           setShowReservationDialog(false);
-          toast({ title: 'Reservering aangemaakt' });
+          if (skipped.length) {
+            toast({
+              title: `${created.length} van ${dates.length} reserveringen aangemaakt`,
+              description: `Niet aangemaakt (bezet of ongeldige datum): ${skipped.map((d) => formatDate(d)).join(', ')}`,
+              variant: 'destructive',
+            });
+          } else {
+            toast({ title: created.length === 1 ? 'Reservering aangemaakt' : `${created.length} reserveringen aangemaakt` });
+          }
         }}
         contacts={contactOptions}
         contactsLoading={contactsLoading}

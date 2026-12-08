@@ -1,3 +1,4 @@
+import { expandReservationDates } from '@/lib/reservationDates';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -518,54 +519,22 @@ export default function ReserveringenPage() {
         conflictAlert={null}
         getRoomDisplayName={getDisplayName}
         onSubmit={async (form) => {
-          const newBookings: Omit<Booking, 'id'>[] = [];
-          // Handle recurrence
-          // 'specifiek' (losse datums) uses only the picked dates — no extra booking on the form date
-          const count = form.repeatType === 'specifiek' ? 0 : (form.repeatType !== 'eenmalig' ? form.repeatCount : 1);
-          for (let i = 0; i < count; i++) {
-            const d = new Date(form.date + 'T00:00:00');
-            if (form.repeatType === 'week') d.setDate(d.getDate() + i * 7);
-            else if (form.repeatType === '2weken') d.setDate(d.getDate() + i * 14);
-            else if (form.repeatType === 'maand') d.setMonth(d.getMonth() + i);
-            else if (form.repeatType === 'kwartaal') d.setMonth(d.getMonth() + i * 3);
-            const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            newBookings.push({
-              roomName: form.room,
-              date: dateStr,
-              startHour: form.startHour,
-              startMinute: form.startMinute,
-              endHour: form.endHour,
-              endMinute: form.endMinute,
-              title: form.title,
-              contactName: form.contactName,
-              contactId: form.contactId || undefined,
-              companyId: form.companyId || undefined,
-              status: form.status,
-              guestCount: form.guestCount,
-              notes: form.notes,
-              roomSetup: form.roomSetup,
-            });
-          }
-          if (form.repeatType === 'specifiek' && form.specificDates.length > 0) {
-            form.specificDates.forEach(sd => {
-              newBookings.push({
-                roomName: form.room,
-                date: sd,
-                startHour: form.startHour,
-                startMinute: form.startMinute,
-                endHour: form.endHour,
-                endMinute: form.endMinute,
-                title: form.title,
-                contactName: form.contactName,
-                contactId: form.contactId || undefined,
-                companyId: form.companyId || undefined,
-                status: form.status,
-                guestCount: form.guestCount,
-                notes: form.notes,
-                roomSetup: form.roomSetup,
-              });
-            });
-          }
+          const newBookings: Omit<Booking, 'id'>[] = expandReservationDates(form).map((date) => ({
+            roomName: form.room,
+            date,
+            startHour: form.startHour,
+            startMinute: form.startMinute,
+            endHour: form.endHour,
+            endMinute: form.endMinute,
+            title: form.title,
+            contactName: form.contactName,
+            contactId: form.contactId || undefined,
+            companyId: form.companyId || undefined,
+            status: form.status,
+            guestCount: form.guestCount,
+            notes: form.notes,
+            roomSetup: form.roomSetup,
+          }));
           const result = await addBookings(newBookings);
           if (!result.success) return; // conflict toast shown by context
           toast({ title: `${newBookings.length} reservering(en) aangemaakt` });

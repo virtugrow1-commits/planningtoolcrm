@@ -74,6 +74,12 @@ export function todayNl(now = new Date()): string {
   return `${get('day')}-${get('month')}-${get('year')}`;
 }
 
+/** Vandaag als jjjj-mm-dd in Nederlandse tijd. */
+export function todayIsoNl(now = new Date()): string {
+  const [d, m, y] = todayNl(now).split('-');
+  return `${y}-${m}-${d}`;
+}
+
 /** Bevestigde reservering gaat voor optie, daarna vroegste datum. */
 export function pickBookings(bookings: any[]): any[] {
   return (bookings ?? [])
@@ -135,23 +141,52 @@ export function buildReserveringData(input: {
   reservationNumber: string;
   offerteNummer: string;
   today?: string;
+  /** Vandaag als jjjj-mm-dd (Nederlandse tijd); bepaalt welke dagen nog komen */
+  todayIso?: string;
   /** Begroting van de geaccepteerde offerte (uit de GHL-factuur) */
   begroting?: Begroting;
 }): ReserveringData {
   const { inquiry: inq, contact, company } = input;
   const picked = pickBookings(input.bookings);
-  const main = picked[0];
-  // Alle zalen op de hoofddatum (meerdere zalen = één evenement)
-  const sameDay = main ? picked.filter((b) => b.date === main.date) : [];
-  const zalen = [...new Set(sameDay.map((b) => b.room_name).filter(Boolean))].join(', ');
-  const opstelling = [...new Set(sameDay.map((b) => b.room_setup).filter(Boolean))].join(', ');
-
-  const datum = main ? nlDate(main.date) : nlDate(inq.preferred_date);
-  const start = main ? hhmm(main.start_hour, main.start_minute) : trimTime(inq.preferred_start_time);
+  // Bevestigde reserveringen gaan voor opties; alleen komende dagen (zijn ze
+  // allemaal voorbij, dan alle dagen). Eén aanvraag kan meerdere dagen beslaan.
+  const kind = picked[0]?.status;
+  const sameKind = picked.filter((b) => b.status === kind);
+  const todayIso = input.todayIso ?? todayIsoNl();
+  const upcoming = sameKind.filter((b) => String(b.date) >= todayIso);
+  const pool = upcoming.length ? upcoming : sameKind;
+  const dagen = [...new Set(pool.map((b) => String(b.date)))].sort();
   const mins = (b: any) => Number(b.end_hour) * 60 + Number(b.end_minute ?? 0);
-  const last = main ? sameDay.reduce((m, b) => (mins(b) > mins(m) ? b : m), main) : null;
-  const eind = last ? hhmm(last.end_hour, last.end_minute) : trimTime(inq.preferred_end_time);
-  const gastenBooking = Math.max(0, ...sameDay.map((b) => Number(b.guest_count) || 0));
+  const startMins = (b: any) => Number(b.start_hour) * 60 + Number(b.start_minute ?? 0);
+  const perDag = dagen.map((date) => {
+    const rows = pool.filter((b) => String(b.date) === date);
+    const first = rows.reduce((m, b) => (startMins(b) < startMins(m) ? b : m), rows[0]);
+    const last = rows.reduce((m, b) => (mins(b) > mins(m) ? b : m), rows[0]);
+    return {
+      date,
+      start: hhmm(first.start_hour, first.start_minute),
+      eind: hhmm(last.end_hour, last.end_minute),
+      // Alle zalen op dezelfde dag = één evenement
+      zalen: [...new Set(rows.map((b) => b.room_name).filter(Boolean))].join(', '),
+      opstelling: [...new Set(rows.map((b) => b.room_setup).filter(Boolean))].join(', '),
+      gasten: Math.max(0, ...rows.map((b) => Number(b.guest_count) || 0)),
+    };
+  });
+  const meerdereDagen = perDag.length > 1;
+  /** Gelijk op alle dagen -> die waarde; anders verwijzen naar de lijst met datums. */
+  const gelijk = (waarden: string[]): string => (new Set(waarden).size === 1 ? waarden[0] : 'zie datums');
+
+  const d0 = perDag[0];
+  const datum = !d0
+    ? nlDate(inq.preferred_date)
+    : meerdereDagen
+      ? perDag.map((d) => [nlDate(d.date), `${d.start} – ${d.eind}`, d.zalen].filter(Boolean).join(', ')).join('\n')
+      : nlDate(d0.date);
+  const start = !d0 ? trimTime(inq.preferred_start_time) : gelijk(perDag.map((d) => d.start));
+  const eind = !d0 ? trimTime(inq.preferred_end_time) : gelijk(perDag.map((d) => d.eind));
+  const zalen = d0 ? gelijk(perDag.map((d) => d.zalen)) : '';
+  const opstelling = d0 ? gelijk(perDag.map((d) => d.opstelling)) : '';
+  const gastenBooking = Math.max(0, ...perDag.map((d) => d.gasten));
   const gasten = gastenBooking > 0 ? gastenBooking : Number(inq.guest_count) || 0;
 
   const beg: Begroting = input.begroting ?? buildBegroting(null, null);
@@ -188,7 +223,7 @@ export function buildReserveringData(input: {
     reservering_aantal_gasten: String(gasten),
     reservering_zaal: dash(zalen || inq.room_preference),
     reservering_zaalopstelling: dash(opstelling),
-    reservering_inloop: start ? inloopVoor(start) : '—',
+    reservering_inloop: /^\d{2}:\d{2}$/.test(start) ? inloopVoor(start) : (start ? 'zie datums' : '—'),
     reservering_lunch: onderdeelWaarde(ONDERDELEN.lunch),
     reservering_borrel: onderdeelWaarde(ONDERDELEN.borrel),
     reservering_diner: onderdeelWaarde(ONDERDELEN.diner),

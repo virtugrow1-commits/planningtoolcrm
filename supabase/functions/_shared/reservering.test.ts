@@ -138,3 +138,45 @@ Deno.test('losse offerte getekend na de volgende aanvraag hoort niet bij de eerd
   assertEquals(pickSignedQuoteForInquiry(docs, 'inq-eerst', '2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z'), null);
   assertEquals(pickSignedQuoteForInquiry(docs, 'inq-later', '2026-11-01T00:00:00Z')?.id, 'los');
 });
+
+const dag = (date: string, extra: Record<string, unknown> = {}) => ({
+  status: 'confirmed', date, start_hour: 17, start_minute: 0, end_hour: 20, end_minute: 0, room_name: 'Vergaderzaal 1.03', guest_count: 10, ...extra,
+});
+const reeks = (bookings: any[], todayIso: string) => buildReserveringData({
+  inquiry, contact, company: null, bookings, reservationNumber: 'RES-1', offerteNummer: 'OFF-1', today: 'x', todayIso,
+});
+
+Deno.test('meerdere dagen: datumveld is een lijst, gelijke tijd en zaal blijven staan', () => {
+  const d = reeks([dag('2027-02-17'), dag('2027-01-12'), dag('2027-01-19')], '2026-12-08');
+  assertEquals(d.reservering_datum, [
+    '12-01-2027, 17:00 – 20:00, Vergaderzaal 1.03',
+    '19-01-2027, 17:00 – 20:00, Vergaderzaal 1.03',
+    '17-02-2027, 17:00 – 20:00, Vergaderzaal 1.03',
+  ].join('\n'));
+  assertEquals(d.reservering_starttijd, '17:00');
+  assertEquals(d.reservering_eindtijd, '20:00');
+  assertEquals(d.reservering_zaal, 'Vergaderzaal 1.03');
+  assertEquals(d.reservering_aantal_gasten, '10');
+});
+
+Deno.test('meerdere dagen met verschillende tijd of zaal: "zie datums", hoogste aantal gasten', () => {
+  const d = reeks([
+    dag('2027-01-12'),
+    dag('2027-01-21', { start_hour: 16, end_hour: 19, room_name: 'Coachingruimte 2.05', guest_count: 14 }),
+  ], '2026-12-08');
+  assertEquals(d.reservering_datum, '12-01-2027, 17:00 – 20:00, Vergaderzaal 1.03\n21-01-2027, 16:00 – 19:00, Coachingruimte 2.05');
+  assertEquals(d.reservering_starttijd, 'zie datums');
+  assertEquals(d.reservering_eindtijd, 'zie datums');
+  assertEquals(d.reservering_zaal, 'zie datums');
+  assertEquals(d.reservering_inloop, 'zie datums');
+  assertEquals(d.reservering_aantal_gasten, '14');
+});
+
+Deno.test('meerdere dagen: dagen die voorbij zijn staan niet op de bevestiging', () => {
+  const d = reeks([dag('2026-11-24'), dag('2026-12-16'), dag('2027-01-12')], '2026-12-08');
+  assertEquals(d.reservering_datum, '16-12-2026, 17:00 – 20:00, Vergaderzaal 1.03\n12-01-2027, 17:00 – 20:00, Vergaderzaal 1.03');
+  // nog één komende dag -> gewone bevestiging met één datum
+  assertEquals(reeks([dag('2026-11-24'), dag('2027-01-12')], '2026-12-08').reservering_datum, '12-01-2027');
+  // alles voorbij -> alle dagen
+  assertEquals(reeks([dag('2026-11-24'), dag('2026-12-01')], '2026-12-08').reservering_datum.split('\n').length, 2);
+});
