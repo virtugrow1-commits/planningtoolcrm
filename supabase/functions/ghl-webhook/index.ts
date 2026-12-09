@@ -63,19 +63,17 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: 'GHL not configured' }), { status: 500, headers: corsHeaders });
   }
 
-  // Optional shared secret. When GHL_WEBHOOK_SECRET is set, every call must carry it
-  // as an "x-webhook-secret" header or a "?secret=" query parameter; otherwise anyone
-  // who knows the URL could create or delete contacts and inquiries.
-  const WEBHOOK_SECRET = Deno.env.get('GHL_WEBHOOK_SECRET');
-  if (WEBHOOK_SECRET) {
-    const url = new URL(req.url);
-    const provided = req.headers.get('x-webhook-secret') || url.searchParams.get('secret') || '';
-    if (provided !== WEBHOOK_SECRET) {
-      console.warn('GHL webhook rejected: invalid or missing secret');
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    }
-  } else {
-    console.warn('GHL webhook: GHL_WEBHOOK_SECRET not configured — endpoint accepts unauthenticated calls');
+  // Shared secret, required. Every call must carry GHL_WEBHOOK_SECRET as an "x-webhook-secret" header
+  // or a "?secret=" query parameter; without the secret configured the endpoint stays closed.
+  // Since 23-10-2026 all CliqCRM data arrives via ghl-auto-sync (every 5 minutes), so a refused call
+  // loses nothing; otherwise anyone who knows the URL could create or delete contacts and inquiries.
+  const WEBHOOK_SECRET = Deno.env.get('GHL_WEBHOOK_SECRET') ?? '';
+  const provided = req.headers.get('x-webhook-secret') || new URL(req.url).searchParams.get('secret') || '';
+  let secretOk = WEBHOOK_SECRET.length > 0 && provided.length === WEBHOOK_SECRET.length;
+  for (let i = 0; secretOk && i < provided.length; i++) if (provided.charCodeAt(i) !== WEBHOOK_SECRET.charCodeAt(i)) secretOk = false;
+  if (!secretOk) {
+    console.warn(WEBHOOK_SECRET ? 'GHL webhook rejected: invalid or missing secret' : 'GHL webhook rejected: GHL_WEBHOOK_SECRET not configured (endpoint closed)');
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
   }
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
